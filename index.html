@@ -472,7 +472,8 @@
       statusMessage: 'กำลังตรวจสอบการเชื่อมต่อฐานข้อมูล...',
       searchQuery: '',
       statusFilter: 'ALL',
-      isVisitorOnlyMode: checkVisitorMode()
+      isVisitorOnlyMode: checkVisitorMode(),
+      canReturnToAdmin: !checkVisitorMode()
     };
 
     function getVisitorRegisterUrl() {
@@ -1015,12 +1016,28 @@
     function openVisitorViewFromLink() {
       closeLinkModal();
       state.isVisitorOnlyMode = true;
+      state.canReturnToAdmin = false;
       try {
         const url = new URL(window.location.href);
         url.searchParams.set('mode', 'visitor');
         url.hash = '';
         window.history.replaceState({}, '', url.toString());
       } catch (_) {}
+      renderApp();
+    }
+
+    function openVisitorViewFromAdmin() {
+      state.isVisitorOnlyMode = true;
+      state.canReturnToAdmin = true;
+      renderApp();
+    }
+
+    function returnToAdminFromVisitor() {
+      if (!state.canReturnToAdmin || checkVisitorMode()) {
+        showToast('หน้านี้เปิดผ่านลิงก์ผู้ลงทะเบียน ไม่สามารถเข้าสู่หน้าผู้ดูแลได้', 'error');
+        return;
+      }
+      state.isVisitorOnlyMode = false;
       renderApp();
     }
 
@@ -1176,6 +1193,7 @@
 
     function renderVisitorRegistrationView() {
       const currentThaiDateTime = getThaiBuddhistDateTimeString(new Date());
+      const allowBackToAdmin = state.canReturnToAdmin && !checkVisitorMode();
 
       return `
         <header class="glass-card border-b border-sky-200/80 sticky top-0 z-20 shadow-xs">
@@ -1188,9 +1206,18 @@
                 <p class="text-[11px] sm:text-xs text-sky-700 font-medium truncate">Bungklanakhon School • ระบบบันทึกผู้มาติดต่อและยานพาหนะ</p>
               </div>
             </div>
-            <span class="px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold shrink-0">
-              หน้าผู้ลงทะเบียนเท่านั้น
-            </span>
+            ${allowBackToAdmin
+              ? `<button
+                  type="button"
+                  onclick="returnToAdminFromVisitor()"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-2xs transition cursor-pointer shrink-0"
+                >
+                  ← ย้อนกลับหน้าผู้ดูแล
+                </button>`
+              : `<span class="px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold shrink-0">
+                  หน้าผู้ลงทะเบียนเท่านั้น
+                </span>`
+            }
           </div>
         </header>
 
@@ -1380,7 +1407,7 @@
 
               <button
                 type="button"
-                onclick="openVisitorViewFromLink()"
+                onclick="openVisitorViewFromAdmin()"
                 class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] sm:text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 เปิดหน้าผู้ลงทะเบียน

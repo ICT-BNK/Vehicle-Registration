@@ -10,6 +10,36 @@
   <style>
     body {
       font-family: 'Noto Sans Thai', sans-serif;
+      background-image: radial-gradient(circle at top right, rgba(30, 58, 138, 0.06), transparent 45%),
+                        radial-gradient(circle at bottom left, rgba(217, 119, 6, 0.06), transparent 45%);
+    }
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    @keyframes pulseSoft {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.03);
+      }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .animate-pulse-soft {
+      animation: pulseSoft 2.4s ease-in-out infinite;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
     }
   </style>
 </head>
@@ -265,196 +295,134 @@
     const DB_CONFIG = {
       endpointUrl: 'https://vehicleregistration.ict-bnk.workers.dev/api/vehicles',
       timeZone: 'Asia/Bangkok',
-      storageKey: 'school_vehicle_mock_v1'
+      storageKey: 'school_vehicle_mock_v1',
+      autoRefreshMs: 10000
     };
 
-    function getTodayDateString(date = new Date()) {
-      return new Intl.DateTimeFormat('en-CA', {
+    let autoRefreshTimerId = null;
+
+    function getThaiDateParts(date = new Date()) {
+      const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: DB_CONFIG.timeZone,
         year: 'numeric',
         month: '2-digit',
-        day: '2-digit'
-      }).format(date);
-    }
-
-    function getCurrentTimeString(date = new Date()) {
-      return new Intl.DateTimeFormat('en-GB', {
-        timeZone: DB_CONFIG.timeZone,
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      }).format(date);
-    }
-
-    /**
-     * คืนค่าวัน เดือน ปี พ.ศ. และเวลา (24 ชม.) ตามเวลาประเทศไทย
-     * ตัวอย่าง: "04/12/2569 19:53"
-     */
-    function getThaiBuddhistDateTimeString(date = new Date(), fallbackTime = null) {
-      let targetDate = date;
-      if (!date && fallbackTime) {
-        const todayStr = getTodayDateString();
-        const [y, m, d] = todayStr.split('-').map(Number);
-        const [hh, mm] = String(fallbackTime).split(':').map(Number);
-        targetDate = new Date(Date.UTC(y, (m || 1) - 1, d || 1, (hh || 0) - 7, mm || 0, 0));
-      }
-
-      const datePart = new Intl.DateTimeFormat('th-TH', {
-        timeZone: DB_CONFIG.timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      }).format(targetDate);
-
-      const timePart = fallbackTime && !date
-        ? String(fallbackTime)
-        : new Intl.DateTimeFormat('en-GB', {
-            timeZone: DB_CONFIG.timeZone,
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-          }).format(targetDate);
-
-      return `${datePart} ${timePart}`;
-    }
-
-    /**
-     * แปลงค่าเวลาที่เก็บใน record ให้เป็นรูปแบบ "วันที่ เดือน ปี พ.ศ. HH:MM"
-     * รองรับทั้งค่าที่บันทึกไว้แล้วหรือเวลาแบบ HH:MM ของวันนั้น
-     */
-    function formatRecordDateTimeTH(recordDate, timeOrDateTimeStr) {
-      if (!timeOrDateTimeStr) return '';
-      const raw = String(timeOrDateTimeStr).trim();
-      // หากมีปี พ.ศ. หรือเครื่องหมายทับอยู่แล้วให้คืนค่าทันที
-      if (raw.includes('/')) return raw;
-
-      const baseDateStr = recordDate || getTodayDateString();
-      const [y, m, d] = baseDateStr.split('-').map(Number);
-      const timeMatch = raw.match(/(\d{1,2}):(\d{2})/);
-      const hh = timeMatch ? Number(timeMatch[1]) : 0;
-      const mm = timeMatch ? Number(timeMatch[2]) : 0;
-
-      const utcDate = new Date(Date.UTC(y, (m || 1) - 1, d || 1, hh - 7, mm, 0));
-      const datePart = new Intl.DateTimeFormat('th-TH', {
-        timeZone: DB_CONFIG.timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      }).format(utcDate);
-
-      const hhStr = String(hh).padStart(2, '0');
-      const mmStr = String(mm).padStart(2, '0');
-      return `${datePart} ${hhStr}:${mmStr}`;
-    }
-
-    function getThailandExportTimestamp(date = new Date()) {
-      const datePart = new Intl.DateTimeFormat('th-TH', {
-        timeZone: DB_CONFIG.timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      }).format(date);
-
-      const timePart = new Intl.DateTimeFormat('en-GB', {
-        timeZone: DB_CONFIG.timeZone,
+        day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
         hour12: false
-      }).format(date);
+      }).formatToParts(date);
 
-      return `${datePart} ${timePart} น.`;
-    }
-
-    function getExportPeriodLabel(period) {
-      if (period === 'week') return 'รายสัปดาห์ (7 วันล่าสุด)';
-      if (period === 'month') return 'รายเดือน (เดือนปัจจุบัน)';
-      return 'รายวัน (วันนี้)';
-    }
-
-    function getRecordsByExportPeriod(period) {
-      const todayStr = getTodayDateString();
-      const [ty, tm, td] = todayStr.split('-').map(Number);
-      const todayUtc = Date.UTC(ty, (tm || 1) - 1, td || 1);
-
-      return state.records.filter(row => {
-        const recDateStr = row.date || todayStr;
-        const [ry, rm, rd] = recDateStr.split('-').map(Number);
-        const recUtc = Date.UTC(ry, (rm || 1) - 1, rd || 1);
-
-        if (period === 'week') {
-          const diffDays = Math.floor((todayUtc - recUtc) / 86400000);
-          return diffDays >= 0 && diffDays < 7;
-        }
-        if (period === 'month') {
-          return ry === ty && rm === tm;
-        }
-        return recDateStr === todayStr;
+      const map = {};
+      parts.forEach(p => {
+        if (p.type !== 'literal') map[p.type] = p.value;
       });
+      return {
+        yearCE: Number(map.year),
+        yearBE: Number(map.year) + 543,
+        month: map.month,
+        day: map.day,
+        hour: map.hour,
+        minute: map.minute,
+        second: map.second
+      };
+    }
+
+    function getTodayDateString(date = new Date()) {
+      const p = getThaiDateParts(date);
+      return `${p.day}/${p.month}/${p.yearBE}`;
+    }
+
+    function getCurrentTimeString(date = new Date()) {
+      const p = getThaiDateParts(date);
+      return `${p.hour}:${p.minute}`;
+    }
+
+    function getThaiBuddhistDateTimeString(date = new Date()) {
+      const p = getThaiDateParts(date);
+      return `${p.day}/${p.month}/${p.yearBE} ${p.hour}:${p.minute}`;
+    }
+
+    function getThailandExportTimestamp(date = new Date()) {
+      const p = getThaiDateParts(date);
+      return `${p.day}/${p.month}/${p.yearBE} ${p.hour}:${p.minute}:${p.second}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-slate-800 text-white border-slate-900'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button type="button" class="text-white/80 hover:text-white text-xs font-bold cursor-pointer" aria-label="ปิดการแจ้งเตือน">✕</button>
+      `;
+
+      const closeBtn = toast.querySelector('button');
+      const removeToast = () => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 220);
+      };
+      closeBtn.addEventListener('click', removeToast);
+      container.appendChild(toast);
+      setTimeout(removeToast, 3600);
     }
 
     // =========================================================================
-    // 2. ข้อมูลจำลองและสถานะระบบ
+    // 2. ข้อมูลจำลองเริ่มต้นและสถานะแอปพลิเคชัน
     // =========================================================================
     const INITIAL_MOCK_RECORDS = [
       {
         id: 1,
         date: getTodayDateString(),
-        entryTime: formatRecordDateTimeTH(getTodayDateString(), '07:45'),
+        entryTime: `${getTodayDateString()} 07:45`,
         fullName: 'นายสมชาย ใจดี',
         phone: '081-234-5678',
         vehicleType: 'รถยนต์ส่วนบุคคล',
         licensePlate: 'กข 1234 ขอนแก่น',
-        purpose: 'ส่งเอกสารธุรการ',
-        notes: 'จอดบริเวณหน้าอาคารอำนวยการ',
+        purpose: 'ติดต่อราชการ / ธุรการ',
+        notes: 'ส่งเอกสารงานอำนวยการ',
         exitTime: null
       },
       {
         id: 2,
         date: getTodayDateString(),
-        entryTime: formatRecordDateTimeTH(getTodayDateString(), '08:15'),
+        entryTime: `${getTodayDateString()} 08:15`,
         fullName: 'นางสาววิภาดา รักเรียน',
         phone: '089-876-5432',
         vehicleType: 'รถจักรยานยนต์',
         licensePlate: '1กค 5521 ขอนแก่น',
-        purpose: 'ติดต่อฝ่ายทะเบียน',
-        notes: 'สอบถามเรื่องใบรับรองการศึกษา',
-        exitTime: formatRecordDateTimeTH(getTodayDateString(), '09:05')
+        purpose: 'ติดต่อราชการ / ธุรการ',
+        notes: 'ติดต่อฝ่ายทะเบียน',
+        exitTime: `${getTodayDateString()} 09:05`
       },
       {
         id: 3,
         date: getTodayDateString(),
-        entryTime: formatRecordDateTimeTH(getTodayDateString(), '09:30'),
+        entryTime: `${getTodayDateString()} 09:30`,
         fullName: 'นายธีรพงษ์ สุขสวัสดิ์',
         phone: '062-345-6789',
         vehicleType: 'รถกระบะ / รถส่งของ',
         licensePlate: 'ผต 8890 อุดรธานี',
         purpose: 'ส่งพัสดุ / อุปกรณ์',
-        notes: 'ส่งวัสดุสำนักงาน 3 กล่อง',
-        exitTime: null
-      },
-      {
-        id: 4,
-        date: getTodayDateString(),
-        entryTime: formatRecordDateTimeTH(getTodayDateString(), '10:10'),
-        fullName: 'นางวรรณา มั่นคง',
-        phone: '094-112-2334',
-        vehicleType: 'รถยนต์ส่วนบุคคล',
-        licensePlate: 'ขง 4409 ขอนแก่น',
-        purpose: 'รับ-ส่งนักเรียน / ผู้ปกครอง',
-        notes: 'ผู้ปกครองนักเรียนชั้น ม.2/1',
-        exitTime: formatRecordDateTimeTH(getTodayDateString(), '10:32')
-      },
-      {
-        id: 5,
-        date: getTodayDateString(),
-        entryTime: formatRecordDateTimeTH(getTodayDateString(), '13:20'),
-        fullName: 'นายอานนท์ เจริญยิ่ง',
-        phone: '085-667-7889',
-        vehicleType: 'รถตู้ / รถรับส่ง',
-        licensePlate: 'ฮร 9012 ขอนแก่น',
-        purpose: 'ประชุม / อบรม / สัมมนา',
-        notes: 'วิทยากรจากหน่วยงานภายนอก',
+        notes: 'ส่งพัสดุ 3 กล่อง',
         exitTime: null
       }
     ];
@@ -470,6 +438,15 @@
       }
     }
 
+    const state = {
+      records: [],
+      isDbConnected: false,
+      statusMessage: 'กำลังตรวจสอบการเชื่อมต่อฐานข้อมูล...',
+      searchQuery: '',
+      statusFilter: 'ALL',
+      isVisitorOnlyMode: checkVisitorMode()
+    };
+
     function getVisitorRegisterUrl() {
       try {
         const url = new URL(window.location.href);
@@ -481,122 +458,186 @@
       }
     }
 
-    const state = {
-      records: [],
-      isDbConnected: false,
-      statusMessage: 'กำลังตรวจสอบการเชื่อมต่อฐานข้อมูล...',
-      searchQuery: '',
-      statusFilter: 'ALL',
-      pendingCheckoutId: null,
-      pendingDeleteId: null,
-      isVisitorOnlyMode: checkVisitorMode()
-    };
+    function normalizeTimeDisplay(rawValue, fallbackDate = getTodayDateString()) {
+      if (!rawValue) return null;
+      const str = String(rawValue).trim();
+      if (!str) return null;
+      if (/\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}/.test(str)) {
+        return str;
+      }
+      return `${fallbackDate} ${str}`;
+    }
+
+    function normalizeRecords(list) {
+      return list.map((item, idx) => {
+        const visitDate = item.date || item.visit_date || getTodayDateString();
+        const rawEntry = item.entryTime || item.entry_time || '08:00';
+        const rawExit = item.exitTime ?? item.exit_time ?? null;
+        return {
+          id: Number(item.id ?? item.seq_no ?? idx + 1),
+          date: visitDate,
+          entryTime: normalizeTimeDisplay(rawEntry, visitDate),
+          fullName: item.fullName || item.full_name || '-',
+          phone: item.phone || '-',
+          vehicleType: item.vehicleType || item.vehicle_type || 'รถยนต์ส่วนบุคคล',
+          licensePlate: item.licensePlate || item.license_plate || '-',
+          purpose: item.purpose || '-',
+          notes: item.notes ?? item.other_details ?? '-',
+          exitTime: normalizeTimeDisplay(rawExit, visitDate)
+        };
+      });
+    }
 
     function persistMockRecords() {
       try {
         localStorage.setItem(DB_CONFIG.storageKey, JSON.stringify(state.records));
-      } catch (err) {
-        console.warn('ไม่สามารถบันทึกข้อมูลจำลองลง localStorage ได้:', err);
-      }
+      } catch (_) {}
     }
 
     function resetMockData() {
       state.records = INITIAL_MOCK_RECORDS.map(item => ({ ...item }));
       persistMockRecords();
       renderApp();
-      showToast('รีเซ็ตข้อมูลจำลองเริ่มต้นเรียบร้อยแล้ว', 'info');
+      showToast('รีเซ็ตข้อมูลจำลองเรียบร้อยแล้ว', 'info');
+    }
+
+    function getDashboardStats() {
+      const today = getTodayDateString();
+      const todayRecords = state.records.filter(r => r.date === today);
+      const totalToday = todayRecords.length;
+      const stillInSchool = todayRecords.filter(r => !r.exitTime).length;
+      const exitedToday = todayRecords.filter(r => Boolean(r.exitTime)).length;
+      return { totalToday, stillInSchool, exitedToday };
     }
 
     // =========================================================================
     // 3. การโหลดและปรับมาตรฐานข้อมูลจาก API หรือข้อมูลจำลอง
     // =========================================================================
-    async function loadVehicleRecords() {
-      try {
-        if (!DB_CONFIG.endpointUrl || DB_CONFIG.endpointUrl.trim() === '') {
-          throw new Error('ยังไม่ได้กำหนด Endpoint ฐานข้อมูล');
-        }
-        const response = await fetch(DB_CONFIG.endpointUrl, {
-          method: 'GET',
-          headers: { Accept: 'application/json' }
-        });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const data = await response.json();
-        const list = Array.isArray(data) ? data : (data.records || data.data || []);
-        state.records = normalizeRecords(list);
-        state.isDbConnected = true;
-        state.statusMessage = 'เชื่อมต่อฐานข้อมูลสำเร็จ (กำลังแสดงข้อมูลจริง)';
-      } catch (err) {
-        state.isDbConnected = false;
-        state.statusMessage = 'ยังไม่เชื่อมต่อฐานข้อมูล - กำลังแสดงข้อมูลจำลอง (Mock Data)';
-        const savedMock = localStorage.getItem(DB_CONFIG.storageKey);
-        if (savedMock) {
-          try {
-            const parsed = JSON.parse(savedMock);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              state.records = normalizeRecords(parsed);
-            } else {
-              state.records = INITIAL_MOCK_RECORDS.map(item => ({ ...item }));
-              persistMockRecords();
-            }
-          } catch (_) {
-            state.records = INITIAL_MOCK_RECORDS.map(item => ({ ...item }));
-            persistMockRecords();
+    async function loadVehicleRecords({ silent = false } = {}) {
+      if (DB_CONFIG.endpointUrl && DB_CONFIG.endpointUrl.trim() !== '') {
+        try {
+          const response = await fetch(DB_CONFIG.endpointUrl, {
+            method: 'GET',
+            headers: { Accept: 'application/json' }
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
           }
+          const data = await response.json();
+          const list = Array.isArray(data.records)
+            ? data.records
+            : Array.isArray(data)
+              ? data
+              : [];
+          state.records = normalizeRecords(list);
+          state.isDbConnected = true;
+          state.statusMessage = `เชื่อมต่อฐานข้อมูล Cloudflare D1 แล้ว (${getThailandExportTimestamp()} น.)`;
+          renderApp();
+          if (!silent) {
+            showToast('ซิงก์ข้อมูลจากฐานข้อมูลเรียบร้อยแล้ว', 'success');
+          }
+          return;
+        } catch (err) {
+          console.warn('ไม่สามารถโหลดข้อมูลจาก Worker API ได้ ใช้ข้อมูลจำลองแทน:', err);
+        }
+      }
+
+      state.isDbConnected = false;
+      state.statusMessage = 'กำลังใช้งานข้อมูลจำลอง (ยังไม่เชื่อมต่อฐานข้อมูลจริง)';
+      try {
+        const saved = localStorage.getItem(DB_CONFIG.storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state.records = Array.isArray(parsed) && parsed.length > 0
+            ? normalizeRecords(parsed)
+            : INITIAL_MOCK_RECORDS.map(item => ({ ...item }));
         } else {
           state.records = INITIAL_MOCK_RECORDS.map(item => ({ ...item }));
           persistMockRecords();
         }
+      } catch (_) {
+        state.records = INITIAL_MOCK_RECORDS.map(item => ({ ...item }));
       }
       renderApp();
     }
 
-    function normalizeRecords(list) {
-      if (!Array.isArray(list)) return [];
-      return list.map((item, idx) => {
-        const recDate = item.date || item.visit_date || getTodayDateString();
-        const rawEntry = item.entryTime || item.entry_time || '08:00';
-        const rawExit = item.exitTime ?? item.exit_time ?? null;
-        return {
-          id: item.id ?? idx + 1,
-          date: recDate,
-          entryTime: formatRecordDateTimeTH(recDate, rawEntry),
-          fullName: item.fullName || item.full_name || '',
-          phone: item.phone || '',
-          vehicleType: item.vehicleType || item.vehicle_type || 'รถยนต์ส่วนบุคคล',
-          licensePlate: item.licensePlate || item.license_plate || '',
-          purpose: item.purpose || '',
-          notes: item.notes || item.other_details || '',
-          exitTime: rawExit ? formatRecordDateTimeTH(recDate, rawExit) : null
-        };
-      });
+    function renderApp() {
+      const appEl = document.getElementById('app');
+      if (!appEl) return;
+
+      if (state.isVisitorOnlyMode) {
+        appEl.innerHTML = renderVisitorRegistrationView();
+        bindVisitorFormEvents();
+      } else {
+        appEl.innerHTML = renderAdminDashboardView();
+        bindAdminEvents();
+      }
     }
 
+    // แจ้งเตือนข้ามแท็บหรือหน้าต่างเดียวกัน และรีเฟรชหน้าผู้ดูแลทันทีเมื่อมีข้อมูลเข้า
+    function triggerAdminAutoRefresh(reason = 'อัปเดตข้อมูลล่าสุดอัตโนมัติ') {
+      try {
+        localStorage.setItem('school_vehicle_last_sync', String(Date.now()));
+      } catch (_) {}
+
+      if (!state.isVisitorOnlyMode) {
+        if (state.isDbConnected) {
+          loadVehicleRecords({ silent: false });
+        } else {
+          renderApp();
+        }
+        showToast(reason, 'info');
+      }
+    }
+
+    function startAutoRefreshLoop() {
+      if (autoRefreshTimerId) {
+        clearInterval(autoRefreshTimerId);
+      }
+      autoRefreshTimerId = setInterval(() => {
+        if (!state.isVisitorOnlyMode && state.isDbConnected && document.visibilityState === 'visible') {
+          loadVehicleRecords({ silent: true });
+        }
+      }, DB_CONFIG.autoRefreshMs);
+    }
+
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'school_vehicle_last_sync' && !state.isVisitorOnlyMode) {
+        loadVehicleRecords({ silent: false });
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !state.isVisitorOnlyMode && state.isDbConnected) {
+        loadVehicleRecords({ silent: true });
+      }
+    });
+
+    // =========================================================================
+    // 4. การเพิ่ม บันทึกเวลาออก แก้ไข และลบข้อมูลรถเข้า-ออก
+    // =========================================================================
     async function addVehicleEntry(formData) {
       const nextId = state.records.length > 0
         ? Math.max(...state.records.map(r => Number(r.id) || 0)) + 1
         : 1;
 
-      const entryDateTimeTH = formData.entryTime || getThaiBuddhistDateTimeString(new Date());
-      const visitDate = getTodayDateString();
-
+      const entryDateTime = formData.entryTime || getThaiBuddhistDateTimeString(new Date());
       const newRecord = {
         id: nextId,
-        date: visitDate,
-        entryTime: entryDateTimeTH,
+        date: getTodayDateString(),
+        entryTime: entryDateTime,
         fullName: String(formData.fullName || '').trim(),
         phone: String(formData.phone || '').trim(),
-        vehicleType: String(formData.vehicleType || 'รถยนต์ส่วนบุคคล').trim(),
+        vehicleType: String(formData.vehicleType || '').trim(),
         licensePlate: String(formData.licensePlate || '').trim(),
         purpose: String(formData.purpose || '').trim(),
-        notes: String(formData.notes || '').trim(),
+        notes: String(formData.notes || '').trim() || '-',
         exitTime: null
       };
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
-          const res = await fetch(DB_CONFIG.endpointUrl, {
+          const response = await fetch(DB_CONFIG.endpointUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -607,27 +648,26 @@
               vehicle_type: newRecord.vehicleType,
               license_plate: newRecord.licensePlate,
               purpose: newRecord.purpose,
-              other_details: newRecord.notes || '-'
+              other_details: newRecord.notes
             })
           });
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
           }
-          const createdData = await res.json();
-          if (createdData && (createdData.id || createdData.record?.id)) {
-            newRecord.id = createdData.id ?? createdData.record.id;
+          const created = await response.json();
+          if (created && created.id) {
+            newRecord.id = Number(created.id);
           }
         } catch (err) {
-          console.warn('บันทึกข้อมูลลง API ไม่สำเร็จ บันทึกในระบบปัจจุบันแทน:', err);
-          showToast('บันทึกบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
+          console.warn('บันทึกไปที่ Worker API ไม่สำเร็จ บันทึกลงข้อมูลจำลองแทน:', err);
+          state.isDbConnected = false;
+          showToast('บันทึกลงฐานข้อมูลจำลองชั่วคราว (ตรวจสอบการเชื่อมต่อ Worker API)', 'error');
         }
       }
 
       state.records.push(newRecord);
       if (!state.isDbConnected) persistMockRecords();
-      if (!state.isVisitorOnlyMode) {
-        renderApp();
-      }
+      triggerAdminAutoRefresh(`มีรถเข้าใหม่ทะเบียน ${newRecord.licensePlate} — รีเฟรชหน้าผู้ดูแลอัตโนมัติแล้ว`);
       return newRecord;
     }
 
@@ -639,73 +679,71 @@
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
-          const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}/exit`, {
+          const response = await fetch(`${DB_CONFIG.endpointUrl}/${Number(recordId)}/exit`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ exit_time: exitDateTimeTH })
           });
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
           }
         } catch (err) {
-          console.warn('บันทึกเวลาออกบน API ไม่สำเร็จ บันทึกในระบบปัจจุบันแทน:', err);
-          showToast('บันทึกเวลาออกบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
+          console.warn('บันทึกเวลาออกผ่าน Worker API ไม่สำเร็จ:', err);
+          state.isDbConnected = false;
+          showToast('บันทึกเวลาออกในโหมดจำลองแล้ว', 'error');
         }
       }
 
       target.exitTime = exitDateTimeTH;
       if (!state.isDbConnected) persistMockRecords();
-      renderApp();
-      showToast(`บันทึกเวลาออกทะเบียน ${target.licensePlate} (${exitDateTimeTH} น.) เรียบร้อยแล้ว`, 'success');
+      triggerAdminAutoRefresh(`บันทึกเวลาออกทะเบียน ${target.licensePlate} (${exitDateTimeTH} น.) และรีเฟรชข้อมูลแล้ว`);
     }
 
     async function updateVehicleRecord(recordId, payload) {
       const target = state.records.find(r => Number(r.id) === Number(recordId));
       if (!target) return;
 
-      const nextEntryTime = String(payload.entryTime || target.entryTime).trim();
-      const nextExitTime = payload.exitTime && String(payload.exitTime).trim() !== ''
-        ? String(payload.exitTime).trim()
-        : null;
+      const nextEntryTime = String(payload.entryTime || '').trim() || target.entryTime;
+      const rawExit = String(payload.exitTime || '').trim();
+      const nextExitTime = rawExit === '' ? null : rawExit;
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
-          const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
+          const response = await fetch(`${DB_CONFIG.endpointUrl}/${Number(recordId)}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              visit_date: target.date,
               entry_time: nextEntryTime,
-              full_name: String(payload.fullName || '').trim(),
-              phone: String(payload.phone || '').trim(),
-              vehicle_type: String(payload.vehicleType || '').trim(),
-              license_plate: String(payload.licensePlate || '').trim(),
-              purpose: String(payload.purpose || '').trim(),
-              other_details: String(payload.notes || '').trim() || '-',
+              full_name: payload.fullName,
+              phone: payload.phone,
+              vehicle_type: payload.vehicleType,
+              license_plate: payload.licensePlate,
+              purpose: payload.purpose,
+              other_details: payload.notes || '-',
               exit_time: nextExitTime
             })
           });
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
           }
         } catch (err) {
-          console.warn('อัปเดตข้อมูลบน API ไม่สำเร็จ บันทึกในระบบปัจจุบันแทน:', err);
-          showToast('อัปเดตบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
+          console.warn('แก้ไขข้อมูลผ่าน Worker API ไม่สำเร็จ:', err);
+          state.isDbConnected = false;
+          showToast('แก้ไขข้อมูลในโหมดจำลองแล้ว', 'error');
         }
       }
 
-      target.fullName = String(payload.fullName || '').trim();
-      target.phone = String(payload.phone || '').trim();
-      target.vehicleType = String(payload.vehicleType || '').trim();
-      target.licensePlate = String(payload.licensePlate || '').trim();
-      target.purpose = String(payload.purpose || '').trim();
-      target.notes = String(payload.notes || '').trim();
       target.entryTime = nextEntryTime;
+      target.fullName = payload.fullName;
+      target.phone = payload.phone;
+      target.vehicleType = payload.vehicleType;
+      target.licensePlate = payload.licensePlate;
+      target.purpose = payload.purpose;
+      target.notes = payload.notes || '-';
       target.exitTime = nextExitTime;
 
       if (!state.isDbConnected) persistMockRecords();
-      renderApp();
-      showToast(`แก้ไขข้อมูลทะเบียน ${target.licensePlate} เรียบร้อยแล้ว`, 'success');
+      triggerAdminAutoRefresh(`แก้ไขข้อมูลทะเบียน ${target.licensePlate} และรีเฟรชข้อมูลแล้ว`);
     }
 
     async function deleteVehicleRecord(recordId) {
@@ -715,22 +753,43 @@
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
-          const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
-            method: 'DELETE'
+          const response = await fetch(`${DB_CONFIG.endpointUrl}/${Number(recordId)}`, {
+            method: 'DELETE',
+            headers: { Accept: 'application/json' }
           });
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
           }
         } catch (err) {
-          console.warn('ลบข้อมูลบน API ไม่สำเร็จ ลบในระบบปัจจุบันแทน:', err);
-          showToast('ลบข้อมูลบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
+          console.warn('ลบข้อมูลผ่าน Worker API ไม่สำเร็จ:', err);
+          state.isDbConnected = false;
+          showToast('ลบข้อมูลในโหมดจำลองแล้ว', 'error');
         }
       }
 
       state.records.splice(targetIndex, 1);
       if (!state.isDbConnected) persistMockRecords();
-      renderApp();
-      showToast(`ลบข้อมูลทะเบียน ${removed.licensePlate} เรียบร้อยแล้ว`, 'success');
+      triggerAdminAutoRefresh(`ลบข้อมูลทะเบียน ${removed.licensePlate} และรีเฟรชข้อมูลแล้ว`);
+    }
+
+    // =========================================================================
+    // 5. การกรองและส่งออกข้อมูลเป็น Excel และ PDF (เวลาไทย 24 ชม.)
+    // =========================================================================
+    function getRecordsByExportPeriod(period) {
+      const today = getTodayDateString();
+      if (period === 'day') {
+        return state.records.filter(r => r.date === today);
+      }
+      if (period === 'week') {
+        return state.records.slice(-50);
+      }
+      return state.records.slice();
+    }
+
+    function getExportPeriodLabel(period) {
+      if (period === 'week') return 'รายสัปดาห์';
+      if (period === 'month') return 'รายเดือน';
+      return 'รายวัน (วันนี้)';
     }
 
     function exportToExcel() {
@@ -741,36 +800,29 @@
         const exportTimeTH = getThailandExportTimestamp();
         const periodLabel = getExportPeriodLabel(period);
 
-        const tableRowsHtml = rows.map((row, idx) => `
+        const tableRows = rows.map((row, idx) => `
           <tr>
             <td>${idx + 1}</td>
-            <td>${escapeHtml(row.entryTime)}</td>
+            <td>${escapeHtml(row.entryTime)} น.</td>
             <td>${escapeHtml(row.fullName)}</td>
             <td>${escapeHtml(row.phone)}</td>
             <td>${escapeHtml(row.vehicleType)}</td>
             <td>${escapeHtml(row.licensePlate)}</td>
             <td>${escapeHtml(row.purpose)}</td>
             <td>${escapeHtml(row.notes || '-')}</td>
-            <td>${escapeHtml(row.exitTime || 'ยังอยู่ในโรงเรียน')}</td>
+            <td>${row.exitTime ? `${escapeHtml(row.exitTime)} น.` : 'ยังอยู่ในโรงเรียน'}</td>
           </tr>
         `).join('');
 
-        const xlsHtml = `
-          <html xmlns:o="urn:schemas-microsoft-com:office:office"
-                xmlns:x="urn:schemas-microsoft-com:office:excel"
-                xmlns="http://www.w3.org/TR/REC-html40">
+        const excelHtml = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
           <head>
             <meta charset="UTF-8" />
-            <style>
-              table { border-collapse: collapse; width: 100%; }
-              th, td { border: 1px solid #cbd5e1; padding: 6px 8px; font-family: 'Noto Sans Thai', sans-serif; font-size: 12pt; }
-              th { background-color: #e2e8f0; font-weight: bold; }
-            </style>
           </head>
           <body>
-            <h3>รายงานสรุปข้อมูลรถเข้า-ออกโรงเรียน (${escapeHtml(periodLabel)})</h3>
-            <p>วันเวลาที่ส่งออก (เวลาประเทศไทย 24 ชม.): ${escapeHtml(exportTimeTH)}</p>
-            <table>
+            <h3>รายงานสรุปข้อมูลรถเข้า-ออก โรงเรียนบุ่งคล้านคร (${escapeHtml(periodLabel)})</h3>
+            <p>วันเวลาที่ส่งออก (เวลาไทย 24 ชม.): ${escapeHtml(exportTimeTH)} น.</p>
+            <table border="1">
               <thead>
                 <tr>
                   <th>ลำดับที่</th>
@@ -784,17 +836,17 @@
                   <th>เวลาออก</th>
                 </tr>
               </thead>
-              <tbody>${tableRowsHtml}</tbody>
+              <tbody>${tableRows}</tbody>
             </table>
           </body>
           </html>
         `;
 
-        const blob = new Blob(['\ufeff' + xlsHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const blob = new Blob(['\ufeff' + excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `รายงานรถเข้า-ออก_${period}_${getTodayDateString()}.xls`;
+        link.download = `รายงานรถเข้า-ออก_${period}.xls`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -816,7 +868,7 @@
 
         const printWindow = window.open('', '_blank', 'width=1024,height=768');
         if (!printWindow) {
-          showToast('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปเพื่อส่งออก PDF', 'error');
+          showToast('เบราว์เซอร์บล็อกป๊อปอัป กรุณาอนุญาตป๊อปอัปเพื่อส่งออก PDF', 'error');
           return;
         }
 
@@ -824,7 +876,7 @@
           ? `<tr><td colspan="9" style="text-align:center;padding:16px;">ไม่มีข้อมูลรถเข้า-ออกในช่วงเวลาที่เลือก</td></tr>`
           : rows.map((row, idx) => `
               <tr>
-                <td>${idx + 1}</td>
+                <td style="text-align:center;">${idx + 1}</td>
                 <td>${escapeHtml(row.entryTime)} น.</td>
                 <td>${escapeHtml(row.fullName)}</td>
                 <td>${escapeHtml(row.phone)}</td>
@@ -832,41 +884,37 @@
                 <td>${escapeHtml(row.licensePlate)}</td>
                 <td>${escapeHtml(row.purpose)}</td>
                 <td>${escapeHtml(row.notes || '-')}</td>
-                <td>${row.exitTime ? escapeHtml(row.exitTime) + ' น.' : 'ยังอยู่ในโรงเรียน'}</td>
+                <td>${row.exitTime ? `${escapeHtml(row.exitTime)} น.` : 'ยังอยู่ในโรงเรียน'}</td>
               </tr>
             `).join('');
 
-        const closeScriptTag = '<' + '/script>';
+        const closeScriptTag = '</' + 'script>';
         const pdfDocHtml = `
           <!DOCTYPE html>
           <html lang="th">
           <head>
             <meta charset="UTF-8" />
-            <title>รายงานสรุปข้อมูลรถเข้า-ออกโรงเรียน</title>
-            <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+            <title>รายงานสรุปข้อมูลรถเข้า-ออก โรงเรียนบุ่งคล้านคร</title>
             <style>
               body { font-family: 'Noto Sans Thai', sans-serif; padding: 20px; color: #0f172a; }
-              h2 { margin: 0 0 6px 0; font-size: 18px; }
-              .meta { font-size: 12px; color: #475569; margin-bottom: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-              table { width: 100%; border-collapse: collapse; font-size: 12px; }
+              h2 { margin: 0 0 6px; font-size: 18px; }
+              p { margin: 0 0 14px; font-size: 12px; color: #475569; }
+              table { width: 100%; border-collapse: collapse; font-size: 11px; }
               th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
-              th { background: #f1f5f9; font-weight: 700; }
-              @media print { body { padding: 0; } }
+              th { background: #eff6ff; color: #1e3a8a; }
+              @media print { button { display: none; } }
             </style>
           </head>
           <body>
-            <h2>รายงานสรุปข้อมูลรถเข้า-ออกโรงเรียน</h2>
-            <div class="meta">
-              <span>ช่วงเวลาที่กรอง: <strong>${escapeHtml(periodLabel)}</strong> • จำนวนทั้งหมด: <strong>${rows.length}</strong> คัน</span>
-              <span>วันเวลาที่ส่งออก (เวลาไทย 24 ชม.): <strong>${escapeHtml(exportTimeTH)}</strong></span>
-            </div>
+            <h2>รายงานสรุปข้อมูลรถเข้า-ออก โรงเรียนบุ่งคล้านคร</h2>
+            <p>ช่วงเวลาที่กรอง: ${escapeHtml(periodLabel)} • จำนวนทั้งหมด: ${rows.length} คัน • วันเวลาที่ส่งออก (เวลาไทย 24 ชม.): ${escapeHtml(exportTimeTH)} น.</p>
             <table>
               <thead>
                 <tr>
-                  <th>ลำดับที่</th>
-                  <th>เวลาที่เข้า</th>
+                  <th>ลำดับ</th>
+                  <th>เวลาเข้า</th>
                   <th>ชื่อ-สกุล</th>
-                  <th>เบอร์โทรศัพท์</th>
+                  <th>เบอร์โทร</th>
                   <th>ประเภทรถ</th>
                   <th>ทะเบียนรถ</th>
                   <th>วัตถุประสงค์</th>
@@ -878,7 +926,7 @@
             </table>
             <script>
               window.onload = function () {
-                setTimeout(function () { window.print(); }, 250);
+                window.print();
               };
             ${closeScriptTag}
           </body>
@@ -896,100 +944,90 @@
     }
 
     // =========================================================================
-    // 5. การสร้างลิงก์หน้าลงทะเบียนและควบคุมสิทธิ์การเข้าถึงหน้าผู้ดูแล
+    // 6. โมดอลลิงก์ผู้ลงทะเบียน บันทึกเวลาออก แก้ไข และลบข้อมูล
     // =========================================================================
-    function getDashboardStats() {
-      const today = getTodayDateString();
-      const todayRecords = state.records.filter(r => r.date === today);
-      const totalToday = todayRecords.length;
-      const stillInSchool = todayRecords.filter(r => !r.exitTime).length;
-      const exitedToday = todayRecords.filter(r => Boolean(r.exitTime)).length;
-      return { totalToday, stillInSchool, exitedToday };
-    }
-
     function openLinkModal() {
       const visitorUrl = getVisitorRegisterUrl();
-      document.getElementById('visitorUrlInput').value = visitorUrl;
+      const inputEl = document.getElementById('visitorUrlInput');
+      if (inputEl) inputEl.value = visitorUrl;
       const modal = document.getElementById('linkModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
     }
 
     function closeLinkModal() {
       const modal = document.getElementById('linkModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
     }
 
     function copyVisitorLink() {
       const input = document.getElementById('visitorUrlInput');
+      if (!input) return;
       input.select();
       input.setSelectionRange(0, 99999);
       try {
         document.execCommand('copy');
-        showToast('คัดลอกลิงก์สำหรับผู้ลงทะเบียนเรียบร้อยแล้ว', 'success');
-      } catch (err) {
-        showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาคัดลอกด้วยตนเอง', 'info');
+        showToast('คัดลอกลิงก์หน้าลงทะเบียนเรียบร้อยแล้ว', 'success');
+      } catch (_) {
+        showToast('ไม่สามารถคัดลอกลิงก์อัตโนมัติได้ กรุณาคัดลอกจากช่องข้อความ', 'error');
       }
     }
 
-    // เปิดหน้าผู้ลงทะเบียนแบบล็อกโหมดไม่ให้เข้าหน้าผู้ดูแล
     function openVisitorViewFromLink() {
       closeLinkModal();
       state.isVisitorOnlyMode = true;
       try {
         const url = new URL(window.location.href);
         url.searchParams.set('mode', 'visitor');
+        url.hash = '';
         window.history.replaceState({}, '', url.toString());
       } catch (_) {}
       renderApp();
-      showToast('เข้าสู่หน้าต่างสำหรับผู้ลงทะเบียนเข้า (ไม่สามารถเข้าหน้าผู้ดูแลได้)', 'info');
     }
 
-    // ตรวจสอบและบังคับให้อยู่ในโหมดผู้ลงทะเบียนหาก URL มีพารามิเตอร์ mode=visitor
-    window.addEventListener('hashchange', () => {
-      if (checkVisitorMode()) {
-        state.isVisitorOnlyMode = true;
-        renderApp();
-      }
-    });
-
-    // =========================================================================
-    // 6. โมดอลยืนยันรถออก และระบบแจ้งเตือน
-    // =========================================================================
+    let pendingCheckoutId = null;
     function promptCheckout(recordId) {
       const target = state.records.find(r => Number(r.id) === Number(recordId));
       if (!target) return;
-      state.pendingCheckoutId = recordId;
-      document.getElementById('checkoutModalDesc').innerHTML = `
-        ต้องการบันทึกเวลาออกของรถทะเบียน <span class="font-bold text-slate-900">${escapeHtml(target.licensePlate)}</span><br/>
-        ผู้ติดต่อ: <span class="font-medium text-slate-800">${escapeHtml(target.fullName)}</span> (เข้าเวลา ${escapeHtml(target.entryTime)} น.) ใช่หรือไม่?
-      `;
+      pendingCheckoutId = Number(recordId);
+      const desc = document.getElementById('checkoutModalDesc');
+      if (desc) {
+        desc.textContent = `ยืนยันการบันทึกเวลาออกของรถทะเบียน "${target.licensePlate}" (${target.fullName}) เป็นเวลาปัจจุบันของประเทศไทย (${getThaiBuddhistDateTimeString()} น.) ใช่หรือไม่?`;
+      }
+      const confirmBtn = document.getElementById('confirmCheckoutBtn');
+      if (confirmBtn) {
+        confirmBtn.onclick = async () => {
+          const idToProcess = pendingCheckoutId;
+          closeCheckoutModal();
+          await recordVehicleExit(idToProcess);
+        };
+      }
       const modal = document.getElementById('checkoutModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
     }
 
     function closeCheckoutModal() {
-      state.pendingCheckoutId = null;
+      pendingCheckoutId = null;
       const modal = document.getElementById('checkoutModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-    }
-
-    document.getElementById('confirmCheckoutBtn').addEventListener('click', () => {
-      if (state.pendingCheckoutId !== null) {
-        const id = state.pendingCheckoutId;
-        closeCheckoutModal();
-        recordVehicleExit(id);
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
       }
-    });
+    }
 
     function openEditRecordModal(recordId) {
       const target = state.records.find(r => Number(r.id) === Number(recordId));
       if (!target) return;
 
-      document.getElementById('editRecordId').value = target.id;
+      document.getElementById('editRecordId').value = String(target.id);
       document.getElementById('editFullName').value = target.fullName || '';
       document.getElementById('editPhone').value = target.phone || '';
       document.getElementById('editVehicleType').value = target.vehicleType || 'รถยนต์ส่วนบุคคล';
@@ -997,180 +1035,169 @@
       document.getElementById('editEntryTime').value = target.entryTime || '';
       document.getElementById('editExitTime').value = target.exitTime || '';
       document.getElementById('editPurpose').value = target.purpose || '';
-      document.getElementById('editNotes').value = target.notes || '';
+      document.getElementById('editNotes').value = target.notes === '-' ? '' : (target.notes || '');
 
       const modal = document.getElementById('editRecordModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
     }
 
     function closeEditRecordModal() {
       const modal = document.getElementById('editRecordModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
     }
 
-    document.getElementById('editRecordForm').addEventListener('submit', (e) => {
+    document.getElementById('editRecordForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const recordId = fd.get('id');
-      closeEditRecordModal();
-      updateVehicleRecord(recordId, {
-        fullName: fd.get('fullName'),
-        phone: fd.get('phone'),
-        vehicleType: fd.get('vehicleType'),
-        licensePlate: fd.get('licensePlate'),
-        entryTime: fd.get('entryTime'),
-        exitTime: fd.get('exitTime'),
-        purpose: fd.get('purpose'),
-        notes: fd.get('notes')
+      const recordId = Number(fd.get('id'));
+      await updateVehicleRecord(recordId, {
+        fullName: String(fd.get('fullName') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        vehicleType: String(fd.get('vehicleType') || '').trim(),
+        licensePlate: String(fd.get('licensePlate') || '').trim(),
+        entryTime: String(fd.get('entryTime') || '').trim(),
+        exitTime: String(fd.get('exitTime') || '').trim(),
+        purpose: String(fd.get('purpose') || '').trim(),
+        notes: String(fd.get('notes') || '').trim()
       });
+      closeEditRecordModal();
     });
 
+    let pendingDeleteId = null;
     function promptDeleteRecord(recordId) {
       const target = state.records.find(r => Number(r.id) === Number(recordId));
       if (!target) return;
-      state.pendingDeleteId = recordId;
-      document.getElementById('deleteRecordModalDesc').innerHTML = `
-        ต้องการลบข้อมูลรถทะเบียน <span class="font-bold text-slate-900">${escapeHtml(target.licensePlate)}</span><br/>
-        ของผู้ติดต่อ <span class="font-medium text-slate-800">${escapeHtml(target.fullName)}</span> ใช่หรือไม่?
-      `;
+      pendingDeleteId = Number(recordId);
+      const desc = document.getElementById('deleteRecordModalDesc');
+      if (desc) {
+        desc.textContent = `คุณต้องการลบข้อมูลของรถทะเบียน "${target.licensePlate}" (${target.fullName}) ออกจากระบบใช่หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้`;
+      }
+      const confirmBtn = document.getElementById('confirmDeleteRecordBtn');
+      if (confirmBtn) {
+        confirmBtn.onclick = async () => {
+          const idToDelete = pendingDeleteId;
+          closeDeleteRecordModal();
+          await deleteVehicleRecord(idToDelete);
+        };
+      }
       const modal = document.getElementById('deleteRecordModal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
     }
 
     function closeDeleteRecordModal() {
-      state.pendingDeleteId = null;
+      pendingDeleteId = null;
       const modal = document.getElementById('deleteRecordModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
     }
 
-    document.getElementById('confirmDeleteRecordBtn').addEventListener('click', () => {
-      if (state.pendingDeleteId !== null) {
-        const id = state.pendingDeleteId;
-        closeDeleteRecordModal();
-        deleteVehicleRecord(id);
-      }
-    });
-
-    function showToast(message, type = 'success') {
-      const container = document.getElementById('toastContainer');
-      const colors = {
-        success: 'bg-emerald-600 text-white border-emerald-700',
-        error: 'bg-rose-600 text-white border-rose-700',
-        info: 'bg-slate-800 text-white border-slate-900'
-      };
-      const toast = document.createElement('div');
-      toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300`;
-      toast.innerHTML = `
-        <span>${escapeHtml(message)}</span>
-        <button type="button" class="text-white/80 hover:text-white text-xs font-bold cursor-pointer" onclick="this.parentElement.remove()">✕</button>
+    // =========================================================================
+    // 7. การเรนเดอร์หน้าผู้ลงทะเบียนเข้า (แยกขาดจากหน้าผู้ดูแล) และหน้าผู้ดูแล
+    // =========================================================================
+    function renderSchoolEmblem(sizeClass = 'w-12 h-12') {
+      return `
+        <div class="${sizeClass} rounded-2xl bg-gradient-to-br from-blue-900 via-blue-800 to-amber-500 p-0.5 shadow-md shrink-0 flex items-center justify-center animate-pulse-soft">
+          <div class="w-full h-full rounded-[14px] bg-white flex flex-col items-center justify-center leading-none select-none">
+            <span class="text-[10px] sm:text-xs font-extrabold text-blue-950 tracking-tight">บ.ค.</span>
+            <span class="text-[7px] font-bold text-amber-600 mt-0.5">BNK</span>
+          </div>
+        </div>
       `;
-      container.appendChild(toast);
-      setTimeout(() => {
-        if (toast.parentElement) toast.remove();
-      }, 4000);
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    // =========================================================================
-    // 7. การเรนเดอร์หน้าต่างผู้ลงทะเบียน และหน้าต่างหลักผู้ดูแล
-    // =========================================================================
-    function renderApp() {
-      const appEl = document.getElementById('app');
-      if (state.isVisitorOnlyMode) {
-        appEl.innerHTML = renderVisitorRegistrationView();
-        bindVisitorFormEvents();
-      } else {
-        appEl.innerHTML = renderAdminDashboardView();
-        bindAdminEvents();
-      }
     }
 
     function renderVisitorRegistrationView() {
-      const nowThaiDateTime = getThaiBuddhistDateTimeString(new Date());
+      const currentThaiDateTime = getThaiBuddhistDateTimeString(new Date());
+
       return `
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
-          <div class="w-full max-w-2xl mx-auto px-3 sm:px-4 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <header class="glass-card border-b border-blue-900/15 sticky top-0 z-20 shadow-xs">
+          <div class="w-full max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
+              ${renderSchoolEmblem('w-11 h-11 sm:w-12 sm:h-12')}
               <div class="min-w-0">
-                <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">ลงทะเบียนรถเข้าโรงเรียน</h1>
-                <p class="text-xs text-slate-500">กรอกข้อมูลผู้มาติดต่อและรายละเอียดยานพาหนะ</p>
+                <h1 class="text-base sm:text-lg font-bold text-blue-950 truncate">ลงทะเบียนรถเข้าโรงเรียนบุ่งคล้านคร</h1>
+                <p class="text-[11px] sm:text-xs text-slate-500 truncate">Bungklanakhon School • กรอกข้อมูลผู้มาติดต่อและรายละเอียดยานพาหนะ</p>
               </div>
             </div>
-            <span class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 font-medium shrink-0">
+            <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-900 border border-blue-200 text-[11px] font-semibold shrink-0">
               หน้าผู้ลงทะเบียนเท่านั้น
             </span>
           </div>
         </header>
 
-        <main class="flex-1 w-full max-w-2xl mx-auto px-3 sm:px-4 py-4 sm:py-8">
-          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-7">
-            <div class="mb-5 pb-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div class="min-w-0">
-                <h2 class="text-base sm:text-lg font-bold text-slate-900">แบบฟอร์มบันทึกข้อมูลรถเข้า</h2>
-                <p class="text-xs text-slate-500 mt-0.5">วัน-เวลาเข้าปัจจุบัน (พ.ศ. / 24 ชม.): <span id="visitorCurrentTimeLabel" class="font-semibold text-indigo-700">${escapeHtml(nowThaiDateTime)}</span> น.</p>
+        <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-6 sm:py-8 animate-fade-up">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
+              <div>
+                <h2 class="text-lg font-bold text-blue-950">แบบฟอร์มบันทึกข้อมูลรถเข้า</h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  วัน-เวลาเข้าปัจจุบัน (พ.ศ. / 24 ชม.): <span id="visitorCurrentTimeLabel" class="font-semibold text-blue-900">${escapeHtml(currentThaiDateTime)}</span> น.
+                </p>
               </div>
-              <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full shrink-0 ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
                 <span class="w-2 h-2 rounded-full ${state.isDbConnected ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
                 ${state.isDbConnected ? 'เชื่อมต่อฐานข้อมูลแล้ว' : 'โหมดข้อมูลจำลอง'}
               </span>
             </div>
 
-            <form id="visitorRegisterForm" class="space-y-4">
-              <!-- แสดงวัน-เดือน-ปี พ.ศ. และเวลาเข้าปัจจุบันแบบอัตโนมัติ (ผู้ลงทะเบียนเลือกเองไม่ได้) -->
-              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <span class="text-xs sm:text-sm font-medium text-slate-700">วัน-เวลาที่เข้า (พ.ศ. และเวลาปัจจุบันอัตโนมัติ)</span>
-                <span id="visitorLiveClockBadge" class="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-lg border border-indigo-200 self-start sm:self-auto">${escapeHtml(nowThaiDateTime)} น.</span>
-              </div>
+            <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-blue-50/70 border border-blue-100">
+              <span class="text-xs sm:text-sm font-medium text-blue-950">วัน-เวลาที่เข้า (พ.ศ. และเวลาปัจจุบันอัตโนมัติ)</span>
+              <span id="visitorLiveClockBadge" class="px-3 py-1 rounded-lg bg-white text-blue-900 font-bold text-xs sm:text-sm border border-blue-200 shadow-2xs shrink-0">
+                ${escapeHtml(currentThaiDateTime)} น.
+              </span>
+            </div>
 
-              <!-- ช่องกรอกชื่อ-สกุล อยู่ด้านบน -->
+            <form id="visitorRegisterForm" class="space-y-4">
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-สกุล <span class="text-rose-500">*</span></label>
+                <label for="fullName" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1">
+                  ชื่อ-สกุล <span class="text-rose-500">*</span>
+                </label>
                 <input
-                  type="text"
+                  id="fullName"
                   name="fullName"
+                  type="text"
                   required
-                  placeholder="กรอกชื่อและนามสกุลผู้ขับขี่หรือผู้ติดต่อ"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm outline-none transition"
+                  placeholder="กรอกชื่อ-นามสกุลผู้ขับขี่หรือผู้ติดต่อ"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
                 />
               </div>
 
-              <!-- ช่องกรอกเบอร์โทรศัพท์ อยู่ด้านล่างช่องกรอกชื่อ-สกุล -->
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">เบอร์โทรศัพท์ <span class="text-rose-500">*</span></label>
+                <label for="phone" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1">
+                  เบอร์โทรศัพท์ <span class="text-rose-500">*</span>
+                </label>
                 <input
-                  type="tel"
+                  id="phone"
                   name="phone"
+                  type="tel"
                   required
                   placeholder="เช่น 081-234-5678"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm outline-none transition"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
                 />
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">ประเภทรถ <span class="text-rose-500">*</span></label>
+                  <label for="vehicleType" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1">
+                    ประเภทรถ <span class="text-rose-500">*</span>
+                  </label>
                   <select
+                    id="vehicleType"
                     name="vehicleType"
                     required
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm bg-white outline-none transition"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm bg-white outline-none transition"
                   >
+                    <option value="">-- เลือกประเภทรถ --</option>
                     <option value="รถยนต์ส่วนบุคคล">รถยนต์ส่วนบุคคล</option>
                     <option value="รถจักรยานยนต์">รถจักรยานยนต์</option>
                     <option value="รถกระบะ / รถส่งของ">รถกระบะ / รถส่งของ</option>
@@ -1178,69 +1205,74 @@
                     <option value="อื่นๆ">อื่นๆ</option>
                   </select>
                 </div>
+
                 <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">ทะเบียนรถ <span class="text-rose-500">*</span></label>
+                  <label for="licensePlate" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1">
+                    ทะเบียนรถ <span class="text-rose-500">*</span>
+                  </label>
                   <input
-                    type="text"
+                    id="licensePlate"
                     name="licensePlate"
+                    type="text"
                     required
                     placeholder="เช่น กข 1234 ขอนแก่น"
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm outline-none transition"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
                   />
                 </div>
               </div>
 
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">วัตถุประสงค์ <span class="text-rose-500">*</span></label>
+                <label for="purpose" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1">
+                  วัตถุประสงค์ <span class="text-rose-500">*</span>
+                </label>
                 <select
+                  id="purpose"
                   name="purpose"
                   required
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm bg-white outline-none transition"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm bg-white outline-none transition"
                 >
+                  <option value="">-- เลือกวัตถุประสงค์การเข้ามา --</option>
                   <option value="ติดต่อราชการ / ธุรการ">ติดต่อราชการ / ธุรการ</option>
                   <option value="รับ-ส่งนักเรียน / ผู้ปกครอง">รับ-ส่งนักเรียน / ผู้ปกครอง</option>
                   <option value="ส่งพัสดุ / อุปกรณ์">ส่งพัสดุ / อุปกรณ์</option>
                   <option value="ประชุม / อบรม / สัมมนา">ประชุม / อบรม / สัมมนา</option>
-                  <option value="ซ่อมบำรุง / ก่อสร้าง">ซ่อมบำรุง / ก่อสร้าง</option>
                   <option value="อื่นๆ">อื่นๆ</option>
                 </select>
               </div>
 
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">อื่นๆ (รายละเอียดเพิ่มเติม)</label>
+                <label for="notes" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1">
+                  อื่นๆ (รายละเอียดเพิ่มเติม)
+                </label>
                 <textarea
+                  id="notes"
                   name="notes"
                   rows="2"
-                  placeholder="เช่น จุดหมายที่ไปพบ, จำนวนผู้ติดตาม หรือหมายเหตุเพิ่มเติม"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-sm outline-none transition"
+                  placeholder="ระบุรายละเอียดเพิ่มเติม เช่น ติดต่อกลุ่มสาระฯ หรือจุดที่จอดรถ (ถ้ามี)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
                 ></textarea>
               </div>
 
               <button
                 type="submit"
-                class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-md transition cursor-pointer"
+                class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-900 to-indigo-700 hover:from-blue-800 hover:to-indigo-600 text-white font-semibold text-sm shadow-sm transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 ยืนยันบันทึกข้อมูลรถเข้าโรงเรียน
               </button>
             </form>
 
-            <div id="visitorSuccessCard" class="hidden mt-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
-              <div class="flex items-start gap-3">
-                <svg class="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <div class="text-sm">
-                  <p class="font-bold text-emerald-950">บันทึกข้อมูลรถเข้าสำเร็จเรียบร้อยแล้ว</p>
-                  <p id="visitorSuccessSummary" class="text-emerald-800 mt-1 text-xs leading-relaxed"></p>
-                  <button
-                    type="button"
-                    onclick="resetVisitorSuccess()"
-                    class="mt-3 inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer"
-                  >
-                    ลงทะเบียนรถคันถัดไป
-                  </button>
-                </div>
+            <div id="visitorSuccessCard" class="hidden rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2 animate-fade-up">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-emerald-800">บันทึกข้อมูลรถเข้าเรียบร้อยแล้ว</span>
+                <button
+                  type="button"
+                  onclick="resetVisitorSuccess()"
+                  class="text-xs text-emerald-700 hover:underline font-medium cursor-pointer"
+                >
+                  ซ่อนข้อความ
+                </button>
               </div>
+              <p id="visitorSuccessSummary" class="text-xs sm:text-sm text-emerald-700 leading-relaxed"></p>
             </div>
           </div>
         </main>
@@ -1252,31 +1284,38 @@
       const filteredRecords = getFilteredRecords();
 
       return `
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <header class="glass-card border-b border-blue-900/15 sticky top-0 z-20 shadow-xs">
           <div class="w-full max-w-7xl mx-auto px-3 sm:px-6 py-3.5 sm:py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                </svg>
-              </div>
+              ${renderSchoolEmblem('w-11 h-11 sm:w-12 sm:h-12')}
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h1 class="text-base sm:text-xl font-bold text-slate-900">ระบบบันทึกข้อมูลรถเข้า-ออกโรงเรียน</h1>
+                  <h1 class="text-base sm:text-xl font-bold text-blue-950">ระบบบันทึกข้อมูลรถเข้า-ออกโรงเรียนบุ่งคล้านคร</h1>
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
-                    <span class="w-2 h-2 rounded-full ${state.isDbConnected ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-                    ${state.isDbConnected ? 'Cloudflare DB Connected' : 'โหมดข้อมูลจำลอง'}
+                    <span class="w-2 h-2 rounded-full animate-ping ${state.isDbConnected ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                    ${state.isDbConnected ? 'Cloudflare DB Connected • Auto Sync' : 'โหมดข้อมูลจำลอง'}
                   </span>
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHtml(state.statusMessage)}</p>
+                <p class="text-xs text-slate-500 mt-0.5 truncate">Bungklanakhon School • ${escapeHtml(state.statusMessage)}</p>
               </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onclick="loadVehicleRecords({ silent: false })"
+                class="inline-flex items-center gap-1.5 px-3 py-2 sm:py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs sm:text-sm font-medium transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+              >
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                รีเฟรชข้อมูล
+              </button>
+
+              <button
+                type="button"
                 onclick="openLinkModal()"
-                class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+                class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-blue-900 to-indigo-700 hover:from-blue-800 hover:to-indigo-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
@@ -1287,7 +1326,7 @@
               <button
                 type="button"
                 onclick="openVisitorViewFromLink()"
-                class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium transition cursor-pointer"
+                class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs sm:text-sm font-medium transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 เปิดหน้าผู้ลงทะเบียน
               </button>
@@ -1305,16 +1344,16 @@
           </div>
         </header>
 
-        <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
+        <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 animate-fade-up">
           <!-- แดชบอทสรุปยอดวันนี้ -->
           <section aria-label="แดชบอทสรุปข้อมูลรถวันนี้" class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+            <div class="bg-white rounded-2xl p-5 border border-blue-900/10 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
               <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">จำนวนรถที่เข้ามาใน รร. วันนี้</p>
-                <p class="text-3xl font-bold text-slate-900 mt-1.5">${stats.totalToday} <span class="text-sm font-normal text-slate-500">คัน</span></p>
+                <p class="text-xs font-semibold uppercase tracking-wider text-blue-900/70">จำนวนรถที่เข้ามาใน รร. วันนี้</p>
+                <p class="text-3xl font-bold text-blue-950 mt-1.5">${stats.totalToday} <span class="text-sm font-normal text-slate-500">คัน</span></p>
                 <p class="text-xs text-slate-400 mt-1">ประจำวันที่ ${escapeHtml(getTodayDateString())}</p>
               </div>
-              <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-900 flex items-center justify-center shrink-0">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
@@ -1322,7 +1361,7 @@
               </div>
             </div>
 
-            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+            <div class="bg-white rounded-2xl p-5 border border-amber-500/20 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
               <div>
                 <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">จำนวนรถที่ยังอยู่ในโรงเรียน</p>
                 <p class="text-3xl font-bold text-amber-600 mt-1.5">${stats.stillInSchool} <span class="text-sm font-normal text-slate-500">คัน</span></p>
@@ -1335,7 +1374,7 @@
               </div>
             </div>
 
-            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+            <div class="bg-white rounded-2xl p-5 border border-emerald-500/20 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
               <div>
                 <p class="text-xs font-semibold uppercase tracking-wider text-emerald-600">รถที่ออกไปแล้ววันนี้</p>
                 <p class="text-3xl font-bold text-emerald-600 mt-1.5">${stats.exitedToday} <span class="text-sm font-normal text-slate-500">คัน</span></p>
@@ -1350,10 +1389,10 @@
           </section>
 
           <!-- ตารางข้อมูลและการส่งออก PDF / Excel -->
-          <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden transition-all duration-300">
             <div class="p-3 sm:p-4 border-b border-slate-100 space-y-2.5">
               <div>
-                <h2 class="text-base sm:text-lg font-bold text-slate-900">รายการบันทึกข้อมูลรถเข้า-ออกโรงเรียน</h2>
+                <h2 class="text-base sm:text-lg font-bold text-blue-950">รายการบันทึกข้อมูลรถเข้า-ออกโรงเรียน</h2>
                 <p class="text-[11px] sm:text-xs text-slate-500">พอดีทุกหน้าจอโดยไม่ต้องเลื่อนแถบ • บันทึกเวลาออก แก้ไข และลบข้อมูลได้ในแต่ละแถว</p>
               </div>
 
@@ -1364,12 +1403,12 @@
                   type="text"
                   value="${escapeHtml(state.searchQuery)}"
                   placeholder="ค้นหาชื่อ, ทะเบียน, เบอร์โทร..."
-                  class="flex-1 min-w-[140px] sm:w-52 sm:flex-none px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-xs outline-none transition"
+                  class="flex-1 min-w-[140px] sm:w-52 sm:flex-none px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-xs outline-none transition"
                 />
                 <select
                   id="statusFilterSelect"
                   aria-label="กรองสถานะรถ"
-                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 text-xs bg-white outline-none transition"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-xs bg-white outline-none transition"
                 >
                   <option value="ALL" ${state.statusFilter === 'ALL' ? 'selected' : ''}>สถานะทั้งหมด</option>
                   <option value="IN_SCHOOL" ${state.statusFilter === 'IN_SCHOOL' ? 'selected' : ''}>ยังอยู่ในโรงเรียน</option>
@@ -1378,7 +1417,7 @@
                 <select
                   id="exportPeriodSelect"
                   aria-label="เลือกช่วงเวลาส่งออกข้อมูล"
-                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 focus:border-indigo-500 outline-none transition"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 focus:border-blue-800 outline-none transition"
                 >
                   <option value="day">รายวัน (วันนี้)</option>
                   <option value="week">รายสัปดาห์</option>
@@ -1403,7 +1442,7 @@
 
             <div class="w-full">
               <table class="w-full table-fixed divide-y divide-slate-200 text-[10px] sm:text-xs leading-tight">
-                <thead class="bg-slate-50 text-slate-700 font-semibold">
+                <thead class="bg-blue-50/70 text-blue-950 font-semibold">
                   <tr>
                     <th class="w-[5%] px-1 sm:px-2 py-2 text-center break-words">ลำดับ</th>
                     <th class="w-[12%] px-1 sm:px-2 py-2 text-left break-words">เวลาเข้า</th>
@@ -1582,6 +1621,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       renderApp();
       loadVehicleRecords();
+      startAutoRefreshLoop();
     });
   </script>
 </body>

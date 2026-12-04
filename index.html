@@ -594,81 +594,7 @@
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
-          const res = await fetch(DB_CONFIG.endpointUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              visit_date: newRecord.date,
-              entry_time: newRecord.entryTime,
-              full_name: newRecord.fullName,
-              phone: newRecord.phone,
-              vehicle_type: newRecord.vehicleType,
-              license_plate: newRecord.licensePlate,
-              purpose: newRecord.purpose,
-              other_details: newRecord.notes || '-'
-            })
-          });
-          if (res.ok) {
-            const created = await res.json();
-            if (created && created.id) newRecord.id = created.id;
-          }
-        } catch (err) {
-          console.warn('บันทึกไปยัง API ไม่สำเร็จ บันทึกลงข้อมูลจำลองแทน:', err);
-        }
-      }
-
-      state.records.push(newRecord);
-      if (!state.isDbConnected) persistMockRecords();
-      if (!state.isVisitorOnlyMode) renderApp();
-      return newRecord;
-    }
-
-    async function recordVehicleExit(recordId) {
-      const target = state.records.find(r => Number(r.id) === Number(recordId));
-      if (!target) return;
-      const exitDateTimeTH = getThaiBuddhistDateTimeString(new Date());
-
-      if (state.isDbConnected && DB_CONFIG.endpointUrl) {
-        try {
-          await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}/exit`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ exit_time: exitDateTimeTH })
-          });
-        } catch (err) {
-          console.warn('อัปเดตเวลาออกบน API ไม่สำเร็จ:', err);
-        }
-      }
-
-      target.exitTime = exitDateTimeTH;
-      if (!state.isDbConnected) persistMockRecords();
-      renderApp();
-      showToast(`บันทึกเวลาออกของทะเบียน ${target.licensePlate} (${exitDateTimeTH} น.) แล้ว`, 'success');
-    }
-
-    async function updateVehicleRecord(recordId, updatedData) {
-      const target = state.records.find(r => Number(r.id) === Number(recordId));
-      if (!target) return;
-
-      const normalizedEntry = formatRecordDateTimeTH(target.date, updatedData.entryTime) || target.entryTime;
-      const cleanExit = updatedData.exitTime && String(updatedData.exitTime).trim() !== ''
-        ? formatRecordDateTimeTH(target.date, String(updatedData.exitTime).trim())
-        : null;
-
-      const payload = {
-        fullName: String(updatedData.fullName || '').trim(),
-        phone: String(updatedData.phone || '').trim(),
-        vehicleType: String(updatedData.vehicleType || '').trim(),
-        licensePlate: String(updatedData.licensePlate || '').trim(),
-        purpose: String(updatedData.purpose || '').trim(),
-        notes: String(updatedData.notes || '').trim(),
-        entryTime: normalizedEntry,
-        exitTime: cleanExit
-      };
-
-      if (state.isDbConnected && DB_CONFIG.endpointUrl) {
-        try {
-          await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
+          const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -683,8 +609,12 @@
               exit_time: payload.exitTime
             })
           });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
         } catch (err) {
           console.warn('อัปเดตข้อมูลบน API ไม่สำเร็จ บันทึกในระบบปัจจุบันแทน:', err);
+          showToast('อัปเดตบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
         }
       }
 
@@ -709,11 +639,15 @@
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
-          await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
+          const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
             method: 'DELETE'
           });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
         } catch (err) {
           console.warn('ลบข้อมูลบน API ไม่สำเร็จ ลบในระบบปัจจุบันแทน:', err);
+          showToast('ลบข้อมูลบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
         }
       }
 

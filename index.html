@@ -572,16 +572,18 @@
         };
       });
     }
+
     async function addVehicleEntry(formData) {
       const nextId = state.records.length > 0
         ? Math.max(...state.records.map(r => Number(r.id) || 0)) + 1
         : 1;
 
       const entryDateTimeTH = formData.entryTime || getThaiBuddhistDateTimeString(new Date());
+      const visitDate = getTodayDateString();
 
       const newRecord = {
         id: nextId,
-        date: getTodayDateString(),
+        date: visitDate,
         entryTime: entryDateTimeTH,
         fullName: String(formData.fullName || '').trim(),
         phone: String(formData.phone || '').trim(),
@@ -594,19 +596,93 @@
 
       if (state.isDbConnected && DB_CONFIG.endpointUrl) {
         try {
+          const res = await fetch(DB_CONFIG.endpointUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              visit_date: newRecord.date,
+              entry_time: newRecord.entryTime,
+              full_name: newRecord.fullName,
+              phone: newRecord.phone,
+              vehicle_type: newRecord.vehicleType,
+              license_plate: newRecord.licensePlate,
+              purpose: newRecord.purpose,
+              other_details: newRecord.notes || '-'
+            })
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const createdData = await res.json();
+          if (createdData && (createdData.id || createdData.record?.id)) {
+            newRecord.id = createdData.id ?? createdData.record.id;
+          }
+        } catch (err) {
+          console.warn('บันทึกข้อมูลลง API ไม่สำเร็จ บันทึกในระบบปัจจุบันแทน:', err);
+          showToast('บันทึกบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
+        }
+      }
+
+      state.records.push(newRecord);
+      if (!state.isDbConnected) persistMockRecords();
+      if (!state.isVisitorOnlyMode) {
+        renderApp();
+      }
+      return newRecord;
+    }
+
+    async function recordVehicleExit(recordId) {
+      const target = state.records.find(r => Number(r.id) === Number(recordId));
+      if (!target) return;
+
+      const exitDateTimeTH = getThaiBuddhistDateTimeString(new Date());
+
+      if (state.isDbConnected && DB_CONFIG.endpointUrl) {
+        try {
+          const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}/exit`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ exit_time: exitDateTimeTH })
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+        } catch (err) {
+          console.warn('บันทึกเวลาออกบน API ไม่สำเร็จ บันทึกในระบบปัจจุบันแทน:', err);
+          showToast('บันทึกเวลาออกบนฐานข้อมูลไม่สำเร็จ กรุณาตรวจสอบ Worker API', 'error');
+        }
+      }
+
+      target.exitTime = exitDateTimeTH;
+      if (!state.isDbConnected) persistMockRecords();
+      renderApp();
+      showToast(`บันทึกเวลาออกทะเบียน ${target.licensePlate} (${exitDateTimeTH} น.) เรียบร้อยแล้ว`, 'success');
+    }
+
+    async function updateVehicleRecord(recordId, payload) {
+      const target = state.records.find(r => Number(r.id) === Number(recordId));
+      if (!target) return;
+
+      const nextEntryTime = String(payload.entryTime || target.entryTime).trim();
+      const nextExitTime = payload.exitTime && String(payload.exitTime).trim() !== ''
+        ? String(payload.exitTime).trim()
+        : null;
+
+      if (state.isDbConnected && DB_CONFIG.endpointUrl) {
+        try {
           const res = await fetch(`${DB_CONFIG.endpointUrl}/${encodeURIComponent(recordId)}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               visit_date: target.date,
-              entry_time: payload.entryTime,
-              full_name: payload.fullName,
-              phone: payload.phone,
-              vehicle_type: payload.vehicleType,
-              license_plate: payload.licensePlate,
-              purpose: payload.purpose,
-              other_details: payload.notes || '-',
-              exit_time: payload.exitTime
+              entry_time: nextEntryTime,
+              full_name: String(payload.fullName || '').trim(),
+              phone: String(payload.phone || '').trim(),
+              vehicle_type: String(payload.vehicleType || '').trim(),
+              license_plate: String(payload.licensePlate || '').trim(),
+              purpose: String(payload.purpose || '').trim(),
+              other_details: String(payload.notes || '').trim() || '-',
+              exit_time: nextExitTime
             })
           });
           if (!res.ok) {
@@ -618,14 +694,14 @@
         }
       }
 
-      target.fullName = payload.fullName;
-      target.phone = payload.phone;
-      target.vehicleType = payload.vehicleType;
-      target.licensePlate = payload.licensePlate;
-      target.purpose = payload.purpose;
-      target.notes = payload.notes;
-      target.entryTime = payload.entryTime;
-      target.exitTime = payload.exitTime;
+      target.fullName = String(payload.fullName || '').trim();
+      target.phone = String(payload.phone || '').trim();
+      target.vehicleType = String(payload.vehicleType || '').trim();
+      target.licensePlate = String(payload.licensePlate || '').trim();
+      target.purpose = String(payload.purpose || '').trim();
+      target.notes = String(payload.notes || '').trim();
+      target.entryTime = nextEntryTime;
+      target.exitTime = nextExitTime;
 
       if (!state.isDbConnected) persistMockRecords();
       renderApp();

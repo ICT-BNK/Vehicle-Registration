@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ระบบบันทึกข้อมูลรถเข้า-ออกโรงเรียน</title>
+  <title>ระบบบันทึกข้อมูลรถเข้า-ออกโรงเรียนบุ่งคล้านคร</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     body {
       font-family: 'Noto Sans Thai', sans-serif;
-      background-image: radial-gradient(circle at top right, rgba(30, 58, 138, 0.06), transparent 45%),
-                        radial-gradient(circle at bottom left, rgba(217, 119, 6, 0.06), transparent 45%);
+      background-color: #f4f7fb;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(37, 99, 235, 0.12), transparent 36%),
+        radial-gradient(circle at 88% 14%, rgba(6, 182, 212, 0.12), transparent 38%),
+        radial-gradient(circle at 50% 95%, rgba(245, 158, 11, 0.10), transparent 42%);
     }
     @keyframes fadeSlideUp {
       from {
@@ -38,8 +41,11 @@
       animation: pulseSoft 2.4s ease-in-out infinite;
     }
     .glass-card {
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+    }
+    .enterprise-hero-bar {
+      background: linear-gradient(120deg, #1d4ed8 0%, #0284c7 52%, #0d9488 100%);
     }
   </style>
 </head>
@@ -296,7 +302,15 @@
       endpointUrl: 'https://vehicleregistration.ict-bnk.workers.dev/api/vehicles',
       timeZone: 'Asia/Bangkok',
       storageKey: 'school_vehicle_mock_v1',
-      autoRefreshMs: 10000
+      autoRefreshMs: 10000,
+      // รองรับการเรียกไฟล์ตราโรงเรียนจากโฟลเดอร์เดียวกันในเครื่อง หรือ URL บน GitHub/Raw ได้ทันที
+      emblemCandidates: [
+        './bnkschool.png',
+        'bnkschool.png',
+        'https://raw.githubusercontent.com/ICT-BNK/Vehicle-Registration/main/bnkschool.png',
+        './bnkschool.jpg',
+        'bnkschool.jpg'
+      ]
     };
 
     let autoRefreshTimerId = null;
@@ -1105,12 +1119,36 @@
     // =========================================================================
     // 7. การเรนเดอร์หน้าผู้ลงทะเบียนเข้า (แยกขาดจากหน้าผู้ดูแล) และหน้าผู้ดูแล
     // =========================================================================
-    function renderSchoolEmblem(sizeClass = 'w-12 h-12') {
+    function handleEmblemError(imgEl) {
+      if (!imgEl) return;
+      const currentIdx = Number(imgEl.dataset.candidateIdx || '0');
+      const nextIdx = currentIdx + 1;
+      const candidates = DB_CONFIG.emblemCandidates || [];
+      if (nextIdx < candidates.length) {
+        imgEl.dataset.candidateIdx = String(nextIdx);
+        imgEl.src = candidates[nextIdx];
+        return;
+      }
+      imgEl.classList.add('hidden');
+      const fallbackEl = imgEl.parentElement?.querySelector('[data-emblem-fallback]');
+      if (fallbackEl) fallbackEl.classList.remove('hidden');
+    }
+
+    function renderSchoolEmblem(sizeClass = 'w-16 h-16 sm:w-20 sm:h-20') {
+      const firstSrc = (DB_CONFIG.emblemCandidates && DB_CONFIG.emblemCandidates[0]) || './bnkschool.png';
       return `
-        <div class="${sizeClass} rounded-2xl bg-gradient-to-br from-blue-900 via-blue-800 to-amber-500 p-0.5 shadow-md shrink-0 flex items-center justify-center animate-pulse-soft">
-          <div class="w-full h-full rounded-[14px] bg-white flex flex-col items-center justify-center leading-none select-none">
-            <span class="text-[10px] sm:text-xs font-extrabold text-blue-950 tracking-tight">บ.ค.</span>
-            <span class="text-[7px] font-bold text-amber-600 mt-0.5">BNK</span>
+        <div class="${sizeClass} rounded-3xl bg-gradient-to-br from-blue-600 via-sky-500 to-amber-400 p-1 shadow-lg shrink-0 flex items-center justify-center animate-pulse-soft overflow-hidden">
+          <div class="w-full h-full rounded-[20px] bg-slate-950 flex items-center justify-center overflow-hidden relative">
+            <img
+              src="${escapeHtml(firstSrc)}"
+              data-candidate-idx="0"
+              alt="ตราโรงเรียนบุ่งคล้านคร"
+              onerror="handleEmblemError(this)"
+              class="w-full h-full object-contain scale-110 p-0.5 transition-transform duration-300"
+            />
+            <span data-emblem-fallback class="hidden text-xs sm:text-sm font-extrabold text-amber-300 tracking-tight select-none">
+              บ.ค.
+            </span>
           </div>
         </div>
       `;
@@ -1120,39 +1158,40 @@
       const currentThaiDateTime = getThaiBuddhistDateTimeString(new Date());
 
       return `
-        <header class="glass-card border-b border-blue-900/15 sticky top-0 z-20 shadow-xs">
-          <div class="w-full max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-              ${renderSchoolEmblem('w-11 h-11 sm:w-12 sm:h-12')}
+        <header class="glass-card border-b border-sky-200/80 sticky top-0 z-20 shadow-xs">
+          <div class="h-1.5 w-full enterprise-hero-bar"></div>
+          <div class="w-full max-w-2xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3.5 min-w-0">
+              ${renderSchoolEmblem('w-16 h-16 sm:w-20 sm:h-20')}
               <div class="min-w-0">
-                <h1 class="text-base sm:text-lg font-bold text-blue-950 truncate">ลงทะเบียนรถเข้าโรงเรียนบุ่งคล้านคร</h1>
-                <p class="text-[11px] sm:text-xs text-slate-500 truncate">Bungklanakhon School • กรอกข้อมูลผู้มาติดต่อและรายละเอียดยานพาหนะ</p>
+                <h1 class="text-base sm:text-xl font-bold text-slate-900 truncate">ลงทะเบียนรถเข้าโรงเรียนบุ่งคล้านคร</h1>
+                <p class="text-[11px] sm:text-xs text-sky-700 font-medium truncate">Bungklanakhon School • ระบบบันทึกผู้มาติดต่อและยานพาหนะ</p>
               </div>
             </div>
-            <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-900 border border-blue-200 text-[11px] font-semibold shrink-0">
+            <span class="px-3 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold shrink-0">
               หน้าผู้ลงทะเบียนเท่านั้น
             </span>
           </div>
         </header>
 
         <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-6 sm:py-8 animate-fade-up">
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-5">
+          <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-7 space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
               <div>
-                <h2 class="text-lg font-bold text-blue-950">แบบฟอร์มบันทึกข้อมูลรถเข้า</h2>
+                <h2 class="text-lg font-bold text-slate-900">แบบฟอร์มบันทึกข้อมูลรถเข้า</h2>
                 <p class="text-xs text-slate-500 mt-0.5">
-                  วัน-เวลาเข้าปัจจุบัน (พ.ศ. / 24 ชม.): <span id="visitorCurrentTimeLabel" class="font-semibold text-blue-900">${escapeHtml(currentThaiDateTime)}</span> น.
+                  วัน-เวลาเข้าปัจจุบัน (พ.ศ. / 24 ชม.): <span id="visitorCurrentTimeLabel" class="font-semibold text-blue-700">${escapeHtml(currentThaiDateTime)}</span> น.
                 </p>
               </div>
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
                 <span class="w-2 h-2 rounded-full ${state.isDbConnected ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
                 ${state.isDbConnected ? 'เชื่อมต่อฐานข้อมูลแล้ว' : 'โหมดข้อมูลจำลอง'}
               </span>
             </div>
 
-            <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-blue-50/70 border border-blue-100">
-              <span class="text-xs sm:text-sm font-medium text-blue-950">วัน-เวลาที่เข้า (พ.ศ. และเวลาปัจจุบันอัตโนมัติ)</span>
-              <span id="visitorLiveClockBadge" class="px-3 py-1 rounded-lg bg-white text-blue-900 font-bold text-xs sm:text-sm border border-blue-200 shadow-2xs shrink-0">
+            <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-50 via-sky-50 to-teal-50 border border-sky-200/70">
+              <span class="text-xs sm:text-sm font-semibold text-slate-800">วัน-เวลาที่เข้า (พ.ศ. และเวลาปัจจุบันอัตโนมัติ)</span>
+              <span id="visitorLiveClockBadge" class="px-3 py-1 rounded-xl bg-white text-blue-700 font-bold text-xs sm:text-sm border border-sky-200 shadow-2xs shrink-0">
                 ${escapeHtml(currentThaiDateTime)} น.
               </span>
             </div>
@@ -1168,7 +1207,7 @@
                   type="text"
                   required
                   placeholder="กรอกชื่อ-นามสกุลผู้ขับขี่หรือผู้ติดต่อ"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm outline-none transition"
                 />
               </div>
 
@@ -1182,7 +1221,7 @@
                   type="tel"
                   required
                   placeholder="เช่น 081-234-5678"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm outline-none transition"
                 />
               </div>
 
@@ -1195,7 +1234,7 @@
                     id="vehicleType"
                     name="vehicleType"
                     required
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm bg-white outline-none transition"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm bg-white outline-none transition"
                   >
                     <option value="">-- เลือกประเภทรถ --</option>
                     <option value="รถยนต์ส่วนบุคคล">รถยนต์ส่วนบุคคล</option>
@@ -1216,7 +1255,7 @@
                     type="text"
                     required
                     placeholder="เช่น กข 1234 ขอนแก่น"
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm outline-none transition"
                   />
                 </div>
               </div>
@@ -1229,7 +1268,7 @@
                   id="purpose"
                   name="purpose"
                   required
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm bg-white outline-none transition"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm bg-white outline-none transition"
                 >
                   <option value="">-- เลือกวัตถุประสงค์การเข้ามา --</option>
                   <option value="ติดต่อราชการ / ธุรการ">ติดต่อราชการ / ธุรการ</option>
@@ -1249,30 +1288,25 @@
                   name="notes"
                   rows="2"
                   placeholder="ระบุรายละเอียดเพิ่มเติม เช่น ติดต่อกลุ่มสาระฯ หรือจุดที่จอดรถ (ถ้ามี)"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-sm outline-none transition"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-sm outline-none transition"
                 ></textarea>
               </div>
 
               <button
                 type="submit"
-                class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-900 to-indigo-700 hover:from-blue-800 hover:to-indigo-600 text-white font-semibold text-sm shadow-sm transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 hover:from-blue-700 hover:via-sky-700 hover:to-teal-700 text-white font-semibold text-sm shadow-sm transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 ยืนยันบันทึกข้อมูลรถเข้าโรงเรียน
               </button>
             </form>
 
-            <div id="visitorSuccessCard" class="hidden rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2 animate-fade-up">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-sm font-bold text-emerald-800">บันทึกข้อมูลรถเข้าเรียบร้อยแล้ว</span>
-                <button
-                  type="button"
-                  onclick="resetVisitorSuccess()"
-                  class="text-xs text-emerald-700 hover:underline font-medium cursor-pointer"
-                >
-                  ซ่อนข้อความ
-                </button>
+            <div id="visitorSuccessCard" class="hidden rounded-2xl bg-emerald-50 border border-emerald-200 p-5 sm:p-6 text-center space-y-3 animate-fade-up">
+              <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 mx-auto flex items-center justify-center text-xl font-bold">
+                ✓
               </div>
+              <p class="text-base sm:text-lg font-bold text-emerald-900">บันทึกข้อมูลรถเข้าเรียบร้อยแล้ว</p>
               <p id="visitorSuccessSummary" class="text-xs sm:text-sm text-emerald-700 leading-relaxed"></p>
+              <p class="text-xs text-emerald-600">ขอบคุณที่มาติดต่อโรงเรียนบุ่งคล้านคร</p>
             </div>
           </div>
         </main>
@@ -1284,14 +1318,15 @@
       const filteredRecords = getFilteredRecords();
 
       return `
-        <header class="glass-card border-b border-blue-900/15 sticky top-0 z-20 shadow-xs">
-          <div class="w-full max-w-7xl mx-auto px-3 sm:px-6 py-3.5 sm:py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
-            <div class="flex items-center gap-3 min-w-0">
-              ${renderSchoolEmblem('w-11 h-11 sm:w-12 sm:h-12')}
+        <header class="glass-card border-b border-sky-200/80 sticky top-0 z-20 shadow-xs">
+          <div class="h-1.5 w-full enterprise-hero-bar"></div>
+          <div class="w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
+            <div class="flex items-center gap-3.5 min-w-0">
+              ${renderSchoolEmblem('w-16 h-16 sm:w-20 sm:h-20')}
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h1 class="text-base sm:text-xl font-bold text-blue-950">ระบบบันทึกข้อมูลรถเข้า-ออกโรงเรียนบุ่งคล้านคร</h1>
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+                  <h1 class="text-base sm:text-xl font-bold text-slate-900">ระบบบันทึกข้อมูลรถเข้า-ออกโรงเรียนบุ่งคล้านคร</h1>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${state.isDbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
                     <span class="w-2 h-2 rounded-full animate-ping ${state.isDbConnected ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
                     ${state.isDbConnected ? 'Cloudflare DB Connected • Auto Sync' : 'โหมดข้อมูลจำลอง'}
                   </span>
@@ -1304,7 +1339,7 @@
               <button
                 type="button"
                 onclick="loadVehicleRecords({ silent: false })"
-                class="inline-flex items-center gap-1.5 px-3 py-2 sm:py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs sm:text-sm font-medium transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                class="inline-flex items-center gap-1.5 px-3 py-2 sm:py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs sm:text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -1315,7 +1350,7 @@
               <button
                 type="button"
                 onclick="openLinkModal()"
-                class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-blue-900 to-indigo-700 hover:from-blue-800 hover:to-indigo-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-600 to-teal-600 hover:from-blue-700 hover:via-sky-700 hover:to-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
@@ -1326,7 +1361,7 @@
               <button
                 type="button"
                 onclick="openVisitorViewFromLink()"
-                class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs sm:text-sm font-medium transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
               >
                 เปิดหน้าผู้ลงทะเบียน
               </button>
@@ -1347,13 +1382,13 @@
         <main class="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6 animate-fade-up">
           <!-- แดชบอทสรุปยอดวันนี้ -->
           <section aria-label="แดชบอทสรุปข้อมูลรถวันนี้" class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div class="bg-white rounded-2xl p-5 border border-blue-900/10 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
+            <div class="bg-gradient-to-br from-white via-blue-50/40 to-sky-50/60 rounded-2xl p-5 border border-sky-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
               <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-blue-900/70">จำนวนรถที่เข้ามาใน รร. วันนี้</p>
-                <p class="text-3xl font-bold text-blue-950 mt-1.5">${stats.totalToday} <span class="text-sm font-normal text-slate-500">คัน</span></p>
-                <p class="text-xs text-slate-400 mt-1">ประจำวันที่ ${escapeHtml(getTodayDateString())}</p>
+                <p class="text-xs font-semibold uppercase tracking-wider text-blue-700">จำนวนรถที่เข้ามาใน รร. วันนี้</p>
+                <p class="text-3xl font-bold text-slate-900 mt-1.5">${stats.totalToday} <span class="text-sm font-normal text-slate-500">คัน</span></p>
+                <p class="text-xs text-slate-500 mt-1">ประจำวันที่ ${escapeHtml(getTodayDateString())}</p>
               </div>
-              <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-900 flex items-center justify-center shrink-0">
+              <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white shadow-xs flex items-center justify-center shrink-0">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
@@ -1361,26 +1396,26 @@
               </div>
             </div>
 
-            <div class="bg-white rounded-2xl p-5 border border-amber-500/20 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
+            <div class="bg-gradient-to-br from-white via-amber-50/40 to-orange-50/60 rounded-2xl p-5 border border-amber-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
               <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-amber-600">จำนวนรถที่ยังอยู่ในโรงเรียน</p>
+                <p class="text-xs font-semibold uppercase tracking-wider text-amber-700">จำนวนรถที่ยังอยู่ในโรงเรียน</p>
                 <p class="text-3xl font-bold text-amber-600 mt-1.5">${stats.stillInSchool} <span class="text-sm font-normal text-slate-500">คัน</span></p>
-                <p class="text-xs text-slate-400 mt-1">ยังไม่ได้บันทึกเวลาออก</p>
+                <p class="text-xs text-slate-500 mt-1">ยังไม่ได้บันทึกเวลาออก</p>
               </div>
-              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <div class="w-12 h-12 rounded-2xl bg-amber-500 text-white shadow-xs flex items-center justify-center shrink-0">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
             </div>
 
-            <div class="bg-white rounded-2xl p-5 border border-emerald-500/20 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
+            <div class="bg-gradient-to-br from-white via-emerald-50/40 to-teal-50/60 rounded-2xl p-5 border border-emerald-200/80 shadow-xs hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between">
               <div>
-                <p class="text-xs font-semibold uppercase tracking-wider text-emerald-600">รถที่ออกไปแล้ววันนี้</p>
+                <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">รถที่ออกไปแล้ววันนี้</p>
                 <p class="text-3xl font-bold text-emerald-600 mt-1.5">${stats.exitedToday} <span class="text-sm font-normal text-slate-500">คัน</span></p>
-                <p class="text-xs text-slate-400 mt-1">บันทึกเวลาออกเรียบร้อยแล้ว</p>
+                <p class="text-xs text-slate-500 mt-1">บันทึกเวลาออกเรียบร้อยแล้ว</p>
               </div>
-              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white shadow-xs flex items-center justify-center shrink-0">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -1389,10 +1424,10 @@
           </section>
 
           <!-- ตารางข้อมูลและการส่งออก PDF / Excel -->
-          <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden transition-all duration-300">
-            <div class="p-3 sm:p-4 border-b border-slate-100 space-y-2.5">
+          <section class="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden transition-all duration-300">
+            <div class="p-3 sm:p-4 border-b border-slate-100 bg-gradient-to-r from-sky-50/50 via-white to-teal-50/40 space-y-2.5">
               <div>
-                <h2 class="text-base sm:text-lg font-bold text-blue-950">รายการบันทึกข้อมูลรถเข้า-ออกโรงเรียน</h2>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900">รายการบันทึกข้อมูลรถเข้า-ออกโรงเรียน</h2>
                 <p class="text-[11px] sm:text-xs text-slate-500">พอดีทุกหน้าจอโดยไม่ต้องเลื่อนแถบ • บันทึกเวลาออก แก้ไข และลบข้อมูลได้ในแต่ละแถว</p>
               </div>
 
@@ -1403,12 +1438,12 @@
                   type="text"
                   value="${escapeHtml(state.searchQuery)}"
                   placeholder="ค้นหาชื่อ, ทะเบียน, เบอร์โทร..."
-                  class="flex-1 min-w-[140px] sm:w-52 sm:flex-none px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-xs outline-none transition"
+                  class="flex-1 min-w-[140px] sm:w-52 sm:flex-none px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs outline-none transition"
                 />
                 <select
                   id="statusFilterSelect"
                   aria-label="กรองสถานะรถ"
-                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-blue-800 focus:ring-2 focus:ring-blue-200 text-xs bg-white outline-none transition"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs bg-white outline-none transition"
                 >
                   <option value="ALL" ${state.statusFilter === 'ALL' ? 'selected' : ''}>สถานะทั้งหมด</option>
                   <option value="IN_SCHOOL" ${state.statusFilter === 'IN_SCHOOL' ? 'selected' : ''}>ยังอยู่ในโรงเรียน</option>
@@ -1417,7 +1452,7 @@
                 <select
                   id="exportPeriodSelect"
                   aria-label="เลือกช่วงเวลาส่งออกข้อมูล"
-                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 focus:border-blue-800 outline-none transition"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-700 focus:border-blue-600 outline-none transition"
                 >
                   <option value="day">รายวัน (วันนี้)</option>
                   <option value="week">รายสัปดาห์</option>
@@ -1442,7 +1477,7 @@
 
             <div class="w-full">
               <table class="w-full table-fixed divide-y divide-slate-200 text-[10px] sm:text-xs leading-tight">
-                <thead class="bg-blue-50/70 text-blue-950 font-semibold">
+                <thead class="bg-gradient-to-r from-blue-50 via-sky-50 to-teal-50 text-slate-800 font-semibold">
                   <tr>
                     <th class="w-[5%] px-1 sm:px-2 py-2 text-center break-words">ลำดับ</th>
                     <th class="w-[12%] px-1 sm:px-2 py-2 text-left break-words">เวลาเข้า</th>
@@ -1572,6 +1607,7 @@
         });
 
         form.reset();
+        form.classList.add('hidden');
         syncCurrentVisitorTime();
 
         const successCard = document.getElementById('visitorSuccessCard');
@@ -1589,7 +1625,9 @@
 
     function resetVisitorSuccess() {
       const successCard = document.getElementById('visitorSuccessCard');
+      const form = document.getElementById('visitorRegisterForm');
       if (successCard) successCard.classList.add('hidden');
+      if (form) form.classList.remove('hidden');
     }
 
     function bindAdminEvents() {

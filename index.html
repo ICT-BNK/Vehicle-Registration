@@ -466,14 +466,17 @@
       }
     }
 
+    const initialVisitorLinkMode = checkVisitorMode();
+
     const state = {
       records: [],
       isDbConnected: false,
       statusMessage: 'กำลังตรวจสอบการเชื่อมต่อฐานข้อมูล...',
       searchQuery: '',
       statusFilter: 'ALL',
-      isVisitorOnlyMode: checkVisitorMode(),
-      canReturnToAdmin: !checkVisitorMode()
+      isVisitorOnlyMode: initialVisitorLinkMode,
+      openedFromLink: initialVisitorLinkMode,
+      canReturnToAdmin: !initialVisitorLinkMode
     };
 
     function getVisitorRegisterUrl() {
@@ -1016,6 +1019,7 @@
     function openVisitorViewFromLink() {
       closeLinkModal();
       state.isVisitorOnlyMode = true;
+      state.openedFromLink = true;
       state.canReturnToAdmin = false;
       try {
         const url = new URL(window.location.href);
@@ -1024,6 +1028,35 @@
         window.history.replaceState({}, '', url.toString());
       } catch (_) {}
       renderApp();
+    }
+
+    function openVisitorViewFromAdmin() {
+      state.isVisitorOnlyMode = true;
+      state.openedFromLink = false;
+      state.canReturnToAdmin = true;
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('mode');
+        if (url.hash === '#visitor') url.hash = '';
+        window.history.replaceState({}, '', url.toString());
+      } catch (_) {}
+      renderApp();
+    }
+
+    function returnToAdminFromVisitor() {
+      if (state.openedFromLink || !state.canReturnToAdmin) {
+        showToast('หน้านี้เปิดผ่านลิงก์ผู้ลงทะเบียน ไม่สามารถเข้าสู่หน้าผู้ดูแลได้', 'error');
+        return;
+      }
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('mode');
+        if (url.hash === '#visitor') url.hash = '';
+        window.history.replaceState({}, '', url.toString());
+      } catch (_) {}
+      state.isVisitorOnlyMode = false;
+      renderApp();
+      loadVehicleRecords({ silent: true });
     }
 
     function openVisitorViewFromAdmin() {
@@ -1193,7 +1226,7 @@
 
     function renderVisitorRegistrationView() {
       const currentThaiDateTime = getThaiBuddhistDateTimeString(new Date());
-      const allowBackToAdmin = state.canReturnToAdmin && !checkVisitorMode();
+      const allowBackToAdmin = !state.openedFromLink && state.canReturnToAdmin;
 
       return `
         <header class="glass-card border-b border-sky-200/80 sticky top-0 z-20 shadow-xs">
